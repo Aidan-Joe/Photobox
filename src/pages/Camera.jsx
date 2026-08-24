@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import DslrLiveView from '../components/DslrLiveView.jsx';
 
 // Sub-component to safely convert Blob data to Object URL and handle revoking to prevent memory leaks
@@ -63,6 +63,82 @@ export default function Camera({
   isCapturing
 }) {
   const [activePreviewUrl, setActivePreviewUrl] = useState('');
+  const [orientation, setOrientation] = useState(() => {
+    return localStorage.getItem('camera_orientation') || 'landscape';
+  });
+
+  const handleOrientationChange = (newOrientation) => {
+    setOrientation(newOrientation);
+    localStorage.setItem('camera_orientation', newOrientation);
+  };
+
+  const [rotation, setRotation] = useState(() => {
+    return localStorage.getItem('camera_rotation') || '0';
+  });
+
+  const handleRotationChange = (newRotation) => {
+    setRotation(newRotation);
+    localStorage.setItem('camera_rotation', newRotation);
+  };
+
+  const containerRef = useRef(null);
+  const [containerSize, setContainerSize] = useState({ width: 700, height: 525 });
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+    const observer = new ResizeObserver((entries) => {
+      for (let entry of entries) {
+        setContainerSize({
+          width: entry.contentRect.width,
+          height: entry.contentRect.height
+        });
+      }
+    });
+    observer.observe(containerRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const getRotationStyle = () => {
+    const isMirrored = localStorage.getItem('camera_mirror') !== 'false';
+    const mirrorTransform = isMirrored ? ' scaleX(-1)' : '';
+
+    if (!rotation || rotation === '0') {
+      return { 
+        width: '100%', 
+        height: '100%', 
+        objectFit: 'cover',
+        transform: isMirrored ? 'scaleX(-1)' : 'none'
+      };
+    }
+    
+    if (rotation === '90' || rotation === '270') {
+      return {
+        position: 'absolute',
+        top: '50%',
+        left: '50%',
+        width: `${containerSize.height}px`,
+        height: `${containerSize.width}px`,
+        transform: `translate(-50%, -50%) rotate(${rotation}deg)${mirrorTransform}`,
+        objectFit: 'cover'
+      };
+    }
+    
+    if (rotation === '180') {
+      return {
+        width: '100%',
+        height: '100%',
+        objectFit: 'cover',
+        transform: `rotate(180deg)${mirrorTransform}`
+      };
+    }
+    
+    return { 
+      width: '100%', 
+      height: '100%', 
+      objectFit: 'cover',
+      transform: isMirrored ? 'scaleX(-1)' : 'none'
+    };
+  };
   // NOTE: watchdog reconnect (polling-based dan interval-based) yang dulu
   // ada di sini sudah tidak diperlukan lagi -- komponen <DslrLiveView>
   // sekarang menangani deteksi stall + reconnect-nya sendiri secara
@@ -182,8 +258,8 @@ export default function Camera({
 
           {/* Right Column - Camera stream with frame overlay */}
           <div className="camera-view-container">
-            {!isTimerPaused && (
-              <div className="camera-timer-outer-container">
+            <div className="camera-timer-outer-container">
+              {!isTimerPaused && (
                 <div className="camera-timer-pill" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="timer-icon">
                     <circle cx="12" cy="12" r="10" />
@@ -209,14 +285,17 @@ export default function Camera({
                     <option value={10}>10s</option>
                   </select>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
-            <div className="camera-video-wrapper">
+            <div 
+              ref={containerRef}
+              className={`camera-video-wrapper ${orientation === 'portrait' ? 'portrait' : ''}`}
+            >
               {selectedDeviceId === 'dslr_liveview' ? (
                 <DslrLiveView
                   className="camera-video-element"
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  style={getRotationStyle()}
                   liveViewTimestamp={liveViewTimestamp}
                   active={!activePreviewPhoto && !isCapturing}
                 />
@@ -227,6 +306,7 @@ export default function Camera({
                   playsInline
                   muted
                   className="camera-video-element"
+                  style={getRotationStyle()}
                 />
               )}
               {/* The selected frame border overlay */}
@@ -293,12 +373,12 @@ export default function Camera({
           <div className="camera-instant-preview-card">
             <div className="camera-instant-preview-badge">Nice Shot!</div>
             {activePreviewUrl === 'loading' ? (
-              <div className="camera-instant-preview-loading">
+              <div className={`camera-instant-preview-loading ${orientation === 'portrait' ? 'portrait' : ''}`}>
                 <div className="preview-spinner" />
                 <span>Mengambil foto dari kamera...</span>
               </div>
             ) : (
-              <img src={activePreviewUrl} alt="Instant Preview" className="camera-instant-preview-image" />
+              <img src={activePreviewUrl} alt="Instant Preview" className={`camera-instant-preview-image ${orientation === 'portrait' ? 'portrait' : ''}`} />
             )}
 
             {/* Review Decision Panel */}
