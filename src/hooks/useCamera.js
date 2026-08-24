@@ -242,12 +242,95 @@ export function useCamera() {
 
     console.log('[Camera] Video element dimensions:', video.videoWidth, 'x', video.videoHeight, 'ReadyState:', video.readyState);
 
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    // 1. Create an offscreen canvas to rotate the camera stream frame if rotation is set
+    const rotation = localStorage.getItem('camera_rotation') || '0';
+    const vWidth = video.videoWidth;
+    const vHeight = video.videoHeight;
+    
+    let offscreen = null;
+    let sWidth = vWidth;
+    let sHeight = vHeight;
+    
+    if (rotation !== '0') {
+      offscreen = document.createElement('canvas');
+      if (rotation === '90' || rotation === '270') {
+        offscreen.width = vHeight;
+        offscreen.height = vWidth;
+        sWidth = vHeight;
+        sHeight = vWidth;
+      } else {
+        offscreen.width = vWidth;
+        offscreen.height = vHeight;
+      }
+      
+      const oCtx = offscreen.getContext('2d');
+      if (oCtx) {
+        try {
+          oCtx.translate(offscreen.width / 2, offscreen.height / 2);
+          oCtx.rotate((parseInt(rotation, 10) * Math.PI) / 180);
+          oCtx.drawImage(video, -vWidth / 2, -vHeight / 2, vWidth, vHeight);
+        } catch (e) {
+          console.error('[Camera] offscreen drawImage/rotate error:', e);
+        }
+      }
+    }
+
+    // 2. Perform aspect ratio crop from the (possibly rotated) frame
+    let sx = 0;
+    let sy = 0;
+    let dWidth = sWidth;
+    let dHeight = sHeight;
+
+    const savedOrientation = localStorage.getItem('camera_orientation') || 'landscape';
+    
+    if (savedOrientation === 'portrait') {
+      const targetRatio = 3 / 4;
+      const currentRatio = sWidth / sHeight;
+      if (currentRatio > targetRatio) {
+        // Source is wider than 3:4: crop width
+        dWidth = Math.round(sHeight * targetRatio);
+        dHeight = sHeight;
+        sx = Math.round((sWidth - dWidth) / 2);
+      } else if (currentRatio < targetRatio) {
+        // Source is taller than 3:4: crop height
+        dWidth = sWidth;
+        dHeight = Math.round(sWidth / targetRatio);
+        sy = Math.round((sHeight - dHeight) / 2);
+      }
+    } else {
+      // Landscape (4:3 ratio)
+      const targetRatio = 4 / 3;
+      const currentRatio = sWidth / sHeight;
+      if (currentRatio > targetRatio) {
+        // Source is wider than 4:3
+        dWidth = Math.round(sHeight * targetRatio);
+        dHeight = sHeight;
+        sx = Math.round((sWidth - dWidth) / 2);
+      } else if (currentRatio < targetRatio) {
+        // Source is taller than 4:3
+        dWidth = sWidth;
+        dHeight = Math.round(sWidth / targetRatio);
+        sy = Math.round((sHeight - dHeight) / 2);
+      }
+    }
+
+    canvas.width = dWidth;
+    canvas.height = dHeight;
 
     const ctx = canvas.getContext('2d');
     try {
-      ctx.drawImage(video, 0, 0);
+      ctx.save();
+      const savedMirror = localStorage.getItem('camera_mirror') || 'true';
+      if (savedMirror === 'true') {
+        ctx.translate(dWidth, 0);
+        ctx.scale(-1, 1);
+      }
+      if (offscreen) {
+        ctx.drawImage(offscreen, sx, sy, dWidth, dHeight, 0, 0, dWidth, dHeight);
+      } else {
+        ctx.drawImage(video, sx, sy, dWidth, dHeight, 0, 0, dWidth, dHeight);
+      }
+      ctx.restore();
     } catch (e) {
       console.error('[Camera] drawImage error:', e);
     }
