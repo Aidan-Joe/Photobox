@@ -16,7 +16,18 @@ class ApiClient {
       const response = await fetch(url, defaultOptions);
 
       if (!response.ok) {
-        throw new Error(`API Error: ${response.status} ${response.statusText}`);
+        let errorMessage = `API Error: ${response.status} ${response.statusText}`;
+        try {
+          const errorJson = await response.json();
+          if (errorJson?.messages?.error) {
+            errorMessage = errorJson.messages.error;
+          } else if (errorJson?.message) {
+            errorMessage = errorJson.message;
+          } else if (errorJson?.error) {
+            errorMessage = typeof errorJson.error === 'string' ? errorJson.error : JSON.stringify(errorJson.error);
+          }
+        } catch (_) {}
+        throw new Error(errorMessage);
       }
 
       return await response.json();

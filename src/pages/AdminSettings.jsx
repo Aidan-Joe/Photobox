@@ -214,7 +214,7 @@ export default function AdminSettings({ onSave, onCancel }) {
               autoPlay
               playsInline
               muted
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }}
             />
           ) : (
             <div style={{ color: '#64748b', fontSize: '14px' }}>Kamera tidak aktif</div>
