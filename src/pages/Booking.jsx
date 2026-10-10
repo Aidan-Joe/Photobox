@@ -1,8 +1,47 @@
-import { useEffect } from 'react';
+import { useEffect, useState, useRef } from 'react';
 
 export default function Booking({ bookingCode = '', setBookingCode, onSubmit, onBack, loading, error }) {
   // Ensure bookingCode is always string
   const codeStr = String(bookingCode || '');
+
+  const [isButtonShaking, setIsButtonShaking] = useState(false);
+  const [isBoxShaking, setIsBoxShaking] = useState(false);
+  const [toast, setToast] = useState({ visible: false, title: '', desc: '' });
+  const toastTimerRef = useRef(null);
+
+  // BARU BERGETAR SAAT SALAH / ERROR + NOTIFIKASI MUNCUL DI ATAS SELAMA 3 DETIK
+  useEffect(() => {
+    if (error) {
+      // 1. Getar tombol dan kotak digit saat verifikasi gagal
+      setIsBoxShaking(true);
+      setIsButtonShaking(true);
+      const shakeTimer = setTimeout(() => {
+        setIsBoxShaking(false);
+        setIsButtonShaking(false);
+      }, 450);
+
+      // 2. Munculkan notifikasi di atas selama 3 detik
+      const isUnpaid = error?.toLowerCase().includes('lunas');
+      const title = isUnpaid ? 'Booking Belum Lunas!' : 'Kode Booking Tidak Ditemukan!';
+      const desc = isUnpaid
+        ? error
+        : (codeStr ? `Kode '${codeStr}' tidak terdaftar.` : error);
+
+      setToast({ visible: true, title, desc });
+
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => {
+        setToast((prev) => ({ ...prev, visible: false }));
+      }, 3000);
+
+      return () => {
+        clearTimeout(shakeTimer);
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      };
+    } else {
+      setToast((prev) => ({ ...prev, visible: false }));
+    }
+  }, [error, codeStr]);
 
   // Keypad click handlers
   const handleNumClick = (num) => {
@@ -38,17 +77,7 @@ export default function Booking({ bookingCode = '', setBookingCode, onSubmit, on
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [codeStr, loading, onSubmit, setBookingCode]);
 
-  // Auto-submit when codeStr reaches 6 digits
-  useEffect(() => {
-    if (codeStr.length === 6 && !loading) {
-      const delaySubmit = setTimeout(() => {
-        onSubmit();
-      }, 400);
-      return () => clearTimeout(delaySubmit);
-    }
-  }, [codeStr, loading, onSubmit]);
-
-  // Submit trigger
+  // Alur: Pencet tombol "Masukkan Kode" -> muncul teks verifikasi -> baru bergetar kalo salah
   const handleFormSubmit = (e) => {
     if (e && e.preventDefault) e.preventDefault();
     if (codeStr.length === 6 && !loading) {
@@ -74,6 +103,58 @@ export default function Booking({ bookingCode = '', setBookingCode, onSubmit, on
 
   return (
     <div className="booking-split-container">
+      {/* Top Floating Notification (muncul di atas selama 3 detik saat kode gagal) */}
+      <div
+        className="booking-top-toast"
+        style={{
+          position: 'fixed',
+          top: '24px',
+          left: '50%',
+          transform: toast.visible ? 'translate(-50%, 0)' : 'translate(-50%, -50px)',
+          opacity: toast.visible ? 1 : 0,
+          pointerEvents: toast.visible ? 'auto' : 'none',
+          transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
+          zIndex: 99999,
+          maxWidth: '90%',
+          minWidth: '420px',
+          backgroundColor: '#fff1f2',
+          border: '1.5px solid #fecdd3',
+          borderRadius: '16px',
+          padding: '14px 22px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '14px',
+          boxShadow: '0 14px 35px -4px rgba(225, 29, 72, 0.22), 0 6px 12px -2px rgba(0, 0, 0, 0.08)',
+        }}
+      >
+        <div
+          style={{
+            width: '36px',
+            height: '36px',
+            borderRadius: '50%',
+            backgroundColor: 'rgba(239, 68, 68, 0.18)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="12" />
+            <line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
+          <span style={{ fontSize: '15px', fontWeight: '800', color: '#9f1239', letterSpacing: '-0.01em' }}>
+            {toast.title}
+          </span>
+          <span style={{ fontSize: '13px', color: '#be123c', lineHeight: '1.4' }}>
+            {toast.desc}
+          </span>
+        </div>
+      </div>
+
       {/* Top Header Bar */}
       <div className="booking-header-bar">
         <h2 className="booking-header-title">CuitBox</h2>
@@ -108,9 +189,6 @@ export default function Booking({ bookingCode = '', setBookingCode, onSubmit, on
         <p className="booking-left-description">
           Silakan masukkan kode verifikasi 6 digit yang dikirimkan ke email Anda untuk memulai sesi foto Anda.
         </p>
-        {error && <p className="kiosk-error" style={{ fontSize: '15px', marginTop: '24px', fontWeight: '600' }}>{error}</p>}
-        
-        {/* Back Button */}
         {onBack && (
           <button 
             className="btn-kembali" 
@@ -131,7 +209,7 @@ export default function Booking({ bookingCode = '', setBookingCode, onSubmit, on
       <div className="booking-right-panel">
         <div className="booking-card-wrapper">
           {/* Digit Inputs Display */}
-          <div className={`digit-input-container ${error ? 'shake-error' : ''}`}>
+          <div className={`digit-input-container ${isBoxShaking ? 'shake-error' : ''}`}>
             {digitBoxes}
           </div>
 
@@ -171,7 +249,7 @@ export default function Booking({ bookingCode = '', setBookingCode, onSubmit, on
 
           {/* Submit Button */}
           <button 
-            className="booking-submit-btn" 
+            className={`booking-submit-btn ${isButtonShaking ? 'shake-btn' : ''}`} 
             onClick={handleFormSubmit}
             disabled={codeStr.length !== 6 || loading}
           >

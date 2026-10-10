@@ -237,120 +237,79 @@ function App() {
       setLiveViewTimestamp(Date.now());
     }
 
-    // Mulai unduhan latar belakang untuk foto yang baru saja disimpan (kept)
-    const lastPhotoIdx = capturedPhotos.length - 1;
-    const lastPhoto = capturedPhotos[lastPhotoIdx];
-    if (lastPhoto && typeof lastPhoto === 'object' && lastPhoto.isPendingDownload) {
-      setCapturedPhotos((prev) => {
-        const next = [...prev];
-        next[lastPhotoIdx] = {
-          ...lastPhoto,
-          isPendingDownload: false,
-          isDownloading: true,
-        };
-        return next;
-      });
-
-      const rawUrl = lastPhoto.url;
-      const downloadController = lastPhoto.controller;
-
-      (async () => {
-        try {
-          const downloadTimeoutId = setTimeout(() => downloadController.abort(), 15000);
-          const imgRes = await fetch(rawUrl, {
-            signal: downloadController.signal
-          });
-          clearTimeout(downloadTimeoutId);
-
-          if (!imgRes.ok) {
-            throw new Error(`Gagal mengunduh gambar DSLR dari backend. Status: ${imgRes.status}`);
-          }
-          
-          const blob = await imgRes.blob();
-
-          if (blob) {
-            setCapturedPhotos((prev) => {
-              return prev.map((item) => {
-                if (item && item.url === rawUrl) {
-                  return blob; // ganti placeholder dengan Blob biner asli
+    setPhotoIndex((currentIdx) => {
+      if (currentIdx >= 10) {
+        // Periksa apakah ada unduhan latar belakang DSLR yang masih berjalan
+        setCapturedPhotos((currentPhotos) => {
+          const stillDownloading = currentPhotos.some(
+            (p) => p && typeof p === 'object' && (p.isDownloading || p.isPendingDownload || p.isDslrPlaceholder)
+          );
+          if (stillDownloading) {
+            setIsTimerPaused(true);
+            setError("Menyinkronkan foto resolusi tinggi DSLR, mohon tunggu sebentar...");
+            
+            const checkInterval = setInterval(() => {
+              setCapturedPhotos((currentPhotosInner) => {
+                const finished = !currentPhotosInner.some(
+                  (p) => p && typeof p === 'object' && (p.isDownloading || p.isPendingDownload || p.isDslrPlaceholder)
+                );
+                if (finished) {
+                  clearInterval(checkInterval);
+                  setError(null);
+                  setIsTimerPaused(false);
+                  
+                  if (selectedDeviceId !== 'dslr_liveview') {
+                    stopCamera();
+                  }
+                  setCurrentPage("preview");
+                  setPreviewTimer(420);
                 }
-                return item;
+                return currentPhotosInner;
               });
-            });
-            console.log(`[DSLR Background Download] Selesai mengunduh foto ke-${lastPhotoIdx + 1}`);
-          }
-        } catch (err) {
-          if (err.name === 'AbortError') {
-            console.log(`[DSLR Background Download] Unduhan untuk foto ke-${lastPhotoIdx + 1} dibatalkan.`);
+            }, 300);
           } else {
-            console.error(`[DSLR Background Download] Gagal mengunduh foto ke-${lastPhotoIdx + 1}:`, err);
-          }
-        }
-      })();
-    }
-
-    if (photoIndex >= 10) {
-      // Periksa apakah ada unduhan latar belakang DSLR yang masih berjalan atau proses jepret aktif
-      const stillDownloading = capturedPhotos.some(p => p && typeof p === 'object' && (p.isDownloading || p.isPendingDownload || p.isDslrPlaceholder));
-      if (stillDownloading) {
-        setIsTimerPaused(true);
-        setError("Menyinkronkan foto resolusi tinggi DSLR, mohon tunggu sebentar...");
-        
-        const checkInterval = setInterval(() => {
-          setCapturedPhotos((currentPhotos) => {
-            const finished = !currentPhotos.some(p => p && typeof p === 'object' && (p.isDownloading || p.isPendingDownload || p.isDslrPlaceholder));
-            if (finished) {
-              clearInterval(checkInterval);
-              setError(null);
-              setIsTimerPaused(false);
-              
-              if (selectedDeviceId === 'dslr_liveview') {
-                // Jangan hentikan Live View
-              } else {
-                stopCamera();
-              }
-              setCurrentPage("preview");
-              setPreviewTimer(420);
+            if (selectedDeviceId !== 'dslr_liveview') {
+              stopCamera();
             }
-            return currentPhotos;
-          });
-        }, 300);
-        return;
-      }
-
-      if (selectedDeviceId === 'dslr_liveview') {
-        // Jangan hentikan Live View agar kamera DSLR/digiCamControl tidak hang/beku saat transisi sesi!
-        // Aliran stream tetap aktif di background sehingga sesi berikutnya langsung menyala instan.
+            setCurrentPage("preview");
+            setPreviewTimer(420);
+          }
+          return currentPhotos;
+        });
       } else {
-        stopCamera();
+        setCountdown(captureDelay);
+        setIsCountingDown(true);
       }
-      setCurrentPage("preview");
-      setPreviewTimer(420); // Reset 7 menit timer
-    } else {
-      setCountdown(captureDelay);
-      setIsCountingDown(true);
-    }
-  }, [photoIndex, stopCamera, captureDelay, selectedDeviceId, triggerStartLiveView, capturedPhotos]);
+      return currentIdx;
+    });
+  }, [stopCamera, captureDelay, selectedDeviceId]);
 
   // Start secret live photo video recording
   const startRecording = useCallback(() => {
-    const stream = cameraStream;
+    const stream = cameraStream || window.__dslrStream;
     if (!stream) {
       console.warn("No stream available to record live photo.");
       return;
     }
 
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
+      return;
+    }
+
     videoChunksRef.current = [];
     try {
-      let options = { mimeType: 'video/webm;codecs=vp9' };
+      let options = { mimeType: 'video/mp4;codecs=avc1' };
+      if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+        options = { mimeType: 'video/mp4' };
+      }
+      if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+        options = { mimeType: 'video/webm;codecs=vp9' };
+      }
       if (!MediaRecorder.isTypeSupported(options.mimeType)) {
         options = { mimeType: 'video/webm;codecs=vp8' };
       }
       if (!MediaRecorder.isTypeSupported(options.mimeType)) {
         options = { mimeType: 'video/webm' };
-      }
-      if (!MediaRecorder.isTypeSupported(options.mimeType)) {
-        options = { mimeType: 'video/mp4' };
       }
       if (!MediaRecorder.isTypeSupported(options.mimeType)) {
         options = {};
@@ -365,7 +324,7 @@ function App() {
 
       mediaRecorderRef.current = mediaRecorder;
       mediaRecorder.start();
-      console.log("Started secret live photo recording...");
+      console.log("Started secret live photo recording...", options.mimeType);
     } catch (e) {
       console.error("Failed to start MediaRecorder for live photo:", e);
     }
@@ -547,8 +506,6 @@ function App() {
   }, [photoIndex, isTimerPaused, workflow.sessionId, takePhoto, selectedDeviceId, triggerStartLiveView]);
 
   const handleRetakePhoto = useCallback(() => {
-    if (capturedPhotos.length === 0) return;
-    
     setReviewCountdown(0);
     setActivePreviewPhoto(null);
     setIsTimerPaused(false);
@@ -559,37 +516,37 @@ function App() {
       setLiveViewTimestamp(Date.now());
     }
 
-    // (pre-trigger sudah dihapus, tidak perlu dibatalkan lagi)
-
     // Batalkan request capture jika masih berjalan
     if (activeCaptureControllerRef.current) {
       try {
         activeCaptureControllerRef.current.abort();
-        console.log("[DSLR Capture] Menghentikan request pemicu DSLR karena user mengambil ulang (retake) foto.");
+        console.log("[Capture] Menghentikan request capture karena user mengambil ulang (retake) foto.");
       } catch (e) {
         console.error("Gagal menghentikan capture request:", e);
       }
       activeCaptureControllerRef.current = null;
     }
 
-    // Ambil item terakhir dan batalkan proses unduhan jika masih berjalan
-    const lastPhoto = capturedPhotos[capturedPhotos.length - 1];
-    if (lastPhoto && typeof lastPhoto === 'object' && lastPhoto.controller) {
-      try {
-        lastPhoto.controller.abort();
-        console.log("[DSLR Capture] Menghentikan unduhan background karena user mengambil ulang (retake) foto.");
-      } catch (e) {
-        console.error("Gagal menghentikan unduhan:", e);
+    setCapturedPhotos((prev) => {
+      if (!prev || prev.length === 0) return [];
+      const lastPhoto = prev[prev.length - 1];
+      if (lastPhoto && typeof lastPhoto === 'object' && lastPhoto.controller) {
+        try {
+          lastPhoto.controller.abort();
+          console.log("[DSLR Capture] Menghentikan unduhan background karena user mengambil ulang (retake) foto.");
+        } catch (e) {
+          console.error("Gagal menghentikan unduhan:", e);
+        }
       }
-    }
+      return prev.slice(0, -1);
+    });
 
-    setCapturedPhotos((prev) => prev.slice(0, -1));
-    setLivePhotos((prev) => prev.slice(0, -1)); // Discard corresponding secret video
+    setLivePhotos((prev) => (prev.length > 0 ? prev.slice(0, -1) : []));
     setPhotoIndex((prev) => Math.max(0, prev - 1));
     
     setCountdown(captureDelay);
     setIsCountingDown(true);
-  }, [capturedPhotos, captureDelay, selectedDeviceId, triggerStartLiveView, retakeCounts]);
+  }, [captureDelay, selectedDeviceId]);
 
   // Load and switch camera devices
   useEffect(() => {
@@ -642,27 +599,39 @@ function App() {
   }, [currentPage]);
 
   // Review Countdown Timer effect
+  const handleKeepPhotoRef = useRef(handleKeepPhoto);
+  useEffect(() => {
+    handleKeepPhotoRef.current = handleKeepPhoto;
+  }, [handleKeepPhoto]);
+
   useEffect(() => {
     if (currentPage !== "camera" || !activePreviewPhoto || reviewCountdown <= 0) return;
 
     const timer = setTimeout(() => {
       if (reviewCountdown === 1) {
-        handleKeepPhoto();
+        handleKeepPhotoRef.current();
       } else {
         setReviewCountdown((prev) => prev - 1);
       }
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [currentPage, activePreviewPhoto, reviewCountdown, handleKeepPhoto]);
+  }, [currentPage, activePreviewPhoto, reviewCountdown]);
 
   // ============ CAMERA PAGE - Countdown & Auto Capture ============
   const capturePhotoRef = useRef(capturePhoto);
+  const startRecordingRef = useRef(startRecording);
   useEffect(() => {
     capturePhotoRef.current = capturePhoto;
-  }, [capturePhoto]);
+    startRecordingRef.current = startRecording;
+  }, [capturePhoto, startRecording]);
 
-  // ============ CAMERA PAGE - Countdown & Auto Capture ============
+  useEffect(() => {
+    if (currentPage === "camera" && isCountingDown && countdown <= 4) {
+      startRecordingRef.current();
+    }
+  }, [currentPage, isCountingDown, countdown]);
+
   // Menggunakan setInterval stabil agar hitungan mundur berjalan tepat 1 detik per angka
   // tanpa ter-reset atau terhambat oleh re-render di latar belakang.
   useEffect(() => {
@@ -679,8 +648,14 @@ function App() {
         if (prev <= 1) {
           clearInterval(interval);
           setIsCountingDown(false);
-          capturePhotoRef.current();
+          // Jalankan capture di luar updater state agar tidak tereksekusi ganda
+          setTimeout(() => {
+            capturePhotoRef.current();
+          }, 0);
           return 0;
+        }
+        if (prev <= 4) {
+          startRecordingRef.current();
         }
         return prev - 1;
       });
