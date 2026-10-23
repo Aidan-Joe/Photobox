@@ -165,7 +165,7 @@ export default function Done({ userEmail, finalImage, onReset }) {
         )}
 
         <p className="done-text-note" style={{ marginBottom: '24px' }}>
-          Hasil foto akan dikirim dalam beberapa menit. Silakan cek folder inbox atau spam Anda.
+          Hasil foto final (PNG) dan tautan Google Drive (seluruh foto mentah, final, & video transisi) telah dikirimkan ke email Anda. Silakan cek folder inbox atau spam.
         </p>
         
         <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', width: '100%' }}>

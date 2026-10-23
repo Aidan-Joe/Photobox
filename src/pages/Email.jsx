@@ -72,7 +72,7 @@ export default function Email({ userEmail, onInputEmail, setUserEmail, onSubmit,
               <div className="processing-progress-bar" style={{ width: `${progress}%` }}></div>
             </div>
             <p className="processing-description" style={{ color: '#94a3b8', fontSize: '14.5px', margin: 0, height: 'auto' }}>
-              Sila tunggu sebentar, foto dan video transisi sedang dikirim ke alamat email Anda.
+              Sila tunggu sebentar, hasil foto dan tautan Google Drive sedang dikirim ke alamat email Anda.
             </p>
           </div>
         </div>
