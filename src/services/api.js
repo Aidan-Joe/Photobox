@@ -8,6 +8,8 @@ class ApiClient {
     const defaultOptions = {
       headers: {
         "Content-Type": "application/json",
+        "Accept": "application/json",
+        ...(options.headers || {}),
       },
       ...options,
     };
@@ -38,32 +40,36 @@ class ApiClient {
   }
 
   // GET request
-  async get(endpoint) {
+  async get(endpoint, options = {}) {
     return this.request(endpoint, {
       method: "GET",
+      ...options,
     });
   }
 
   // POST request
-  async post(endpoint, data) {
+  async post(endpoint, data, options = {}) {
     return this.request(endpoint, {
       method: "POST",
       body: JSON.stringify(data),
+      ...options,
     });
   }
 
   // PUT request
-  async put(endpoint, data) {
+  async put(endpoint, data, options = {}) {
     return this.request(endpoint, {
       method: "PUT",
       body: JSON.stringify(data),
+      ...options,
     });
   }
 
   // DELETE request
-  async delete(endpoint) {
+  async delete(endpoint, options = {}) {
     return this.request(endpoint, {
       method: "DELETE",
+      ...options,
     });
   }
 
@@ -73,7 +79,10 @@ class ApiClient {
     const response = await fetch(url, {
       method: "POST",
       body: formData,
-      // Don't set Content-Type header for FormData (browser will set it automatically)
+      headers: {
+        "Accept": "application/json",
+      },
+      // Don't set Content-Type header for FormData (browser will set it automatically with boundary)
     });
 
     if (!response.ok) {
@@ -104,19 +113,19 @@ export const bookingAPI = {
   getFrames: () => apiClient.get(ENDPOINTS.FRAMES),
 };
 
-// ============ PAYMENT API ============
+// ============ PAYMENT API (BAYAR.GG) ============
 export const paymentAPI = {
-  // Generate QR payment
+  // Generate QRIS payment Bayar.gg
+  // data: { booking_id: string|number, print_option_id: string|number }
   generateQR: (data) => apiClient.post(ENDPOINTS.PAYMENT_QR, data),
-  // data: { booking_id: number, print_option_id: number }
 
-  // Get payment status
+  // Get payment status Bayar.gg
+  // URL: /api/payment/{paymentId}/status
   getPaymentStatus: (paymentId) =>
     apiClient.get(ENDPOINTS.PAYMENT_STATUS.replace("{paymentId}", paymentId)),
 
   // Midtrans callback handler
   midtransCallback: (data) => apiClient.post(ENDPOINTS.PAYMENT_CALLBACK, data),
-  // data: { order_id: string, transaction_status: string }
 };
 
 // ============ SESSION API ============

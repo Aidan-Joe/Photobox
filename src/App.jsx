@@ -83,6 +83,7 @@ function App() {
   // UI States
   const [selectedPrintOption, setSelectedPrintOption] = useState(null);
   const [paymentQrCode, setPaymentQrCode] = useState("");
+  const [paymentData, setPaymentData] = useState(null);
   const [selectedFrame, setSelectedFrame] = useState(null);
   const [countdown, setCountdown] = useState(0);
   const [photoIndex, setPhotoIndex] = useState(0);
@@ -140,6 +141,10 @@ function App() {
     setError(null);
     try {
       const result = await workflow.generatePaymentQR(optionId);
+      setPaymentData(result.payment || null);
+      setPaymentQrCode(
+        result.qr_url || result.qr_code || result.qr_string || ""
+      );
       setCurrentPage("payment");
     } catch (err) {
       setError(err.message);
@@ -841,8 +846,9 @@ function App() {
             try {
               setSelectedPrintOption(optionToUse);
               const result = await workflow.generatePaymentQR(optionToUse);
+              setPaymentData(result.payment || null);
               setPaymentQrCode(
-                result.qrCode || result.midtrans?.qr_url || result.midtrans?.qr_string || "",
+                result.qr_url || result.qr_code || result.qr_string || ""
               );
               setCurrentPage("payment");
             } catch (err) {
@@ -872,21 +878,27 @@ function App() {
         <Payment
           bookingId={workflow.bookingId}
           paymentId={workflow.paymentId}
+          paymentData={paymentData}
           qrCode={paymentQrCode}
           selectedPackage={selectedPkg}
-          onPaymentSuccess={async () => {
+          onPaymentSuccess={() => {
+            setError(null);
+            setCurrentPage("frame");
+          }}
+          onSimulateSuccess={async () => {
             setError(null);
             try {
               if (workflow.paymentId) {
                 await workflow.simulatePaymentSuccess(workflow.paymentId);
               }
-              setCurrentPage("frame");
             } catch (err) {
-              setError(err.message);
+              console.warn("Dev simulate error:", err);
             }
+            setCurrentPage("frame");
           }}
           onCancel={() => {
             setPaymentQrCode("");
+            setPaymentData(null);
             setCurrentPage("printOption");
           }}
           onRefresh={async () => {
@@ -894,11 +906,13 @@ function App() {
             try {
               const result =
                 await workflow.generatePaymentQR(selectedPrintOption);
-              setPaymentQrCode(
-                result.midtrans?.qr_string || result.qrCode || "",
-              );
+              const qr = result.qr_url || result.qr_code || result.qr_string || "";
+              setPaymentData(result.payment || null);
+              setPaymentQrCode(qr);
+              return result;
             } catch (err) {
               console.error("Refresh QR failed:", err);
+              throw err;
             }
           }}
           checkPaymentStatus={workflow.checkPaymentStatus}

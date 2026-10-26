@@ -232,26 +232,43 @@ export const mockApiResponses = {
     data: mockFrames,
   }),
 
-  // Generate Payment QR
-  generatePaymentQR: (bookingId, printOptionId) => ({
-    success: true,
-    data: {
-      payment_id: `PAY-${Date.now()}`,
-      order_id: `ORDER-${bookingId}`,
-      qr_code: generateMockQRCode(`PAY-${Date.now()}`),
-      amount: mockPrintOptions[printOptionId - 1]?.price || 'Rp 35.000',
-      expires_in: 900, // 15 menit
-    },
-  }),
+  // Generate Payment QR (Bayar.gg format)
+  generatePaymentQR: (bookingId, printOptionId) => {
+    const payId = `pay_${Date.now()}`;
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=bayargg_${payId}`;
+    return {
+      message: "QRIS dinamis Bayar.gg berhasil dibuat.",
+      payment: {
+        id: payId,
+        booking_id: bookingId,
+        amount: "25000.00",
+        status: "pending",
+      },
+      qr_string: `00020101021226580016ID.CO.BAYARGG.WWW0118936009990000000000${Date.now()}`,
+      qr_url: qrUrl,
+      qr_code: qrUrl,
+      invoice_id: `BAYAR-${Date.now()}`,
+      payment_page: `https://www.bayar.gg/pay?invoice=BAYAR-${Date.now()}`,
+      data: {
+        payment_id: payId,
+        qr_code: qrUrl,
+        amount: "25000.00",
+        expires_in: 900,
+      },
+    };
+  },
 
-  // Payment Status
+  // Payment Status (Bayar.gg format)
   paymentStatus: (paymentId, status = 'pending') => ({
-    success: true,
+    payment: {
+      id: paymentId,
+      status: status,
+      payment_method: "QRIS Bayar.gg",
+    },
+    next_step: "choose_frame",
     data: {
       payment_id: paymentId,
-      status: status, // pending, settlement, failed
-      amount_received: 35000,
-      timestamp: new Date().toISOString(),
+      status: status,
     },
   }),
 

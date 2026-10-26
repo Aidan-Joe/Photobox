@@ -7,6 +7,7 @@ export function usePhotoboxWorkflow() {
     bookingId: null,
     booking: null,
     paymentId: null,
+    payment: null,
     sessionId: null,
     printOptions: [],
     frames: [],
@@ -36,14 +37,14 @@ export function usePhotoboxWorkflow() {
         bookingAPI.getFrames()
       ]);
 
-      const bookingId = bookingResult.booking?.id;
+      const bookingId = bookingResult.booking?.id || bookingResult.data?.booking_id || bookingResult.booking?.booking_code;
 
       if (!bookingId) {
         throw new Error("Booking tidak ditemukan");
       }
 
-      const printOptions = printOptionsResult.print_options || [];
-      const frames = framesResult.frames || [];
+      const printOptions = printOptionsResult.print_options || printOptionsResult.data || [];
+      const frames = framesResult.frames || framesResult.data || [];
       const categories = framesResult.categories || [];
       const filters = framesResult.filters || [];
 
@@ -51,7 +52,7 @@ export function usePhotoboxWorkflow() {
         ...prev,
         step: "verified",
         bookingId,
-        booking: bookingResult.booking,
+        booking: bookingResult.booking || bookingResult.data,
         printOptions,
         frames,
         categories,
@@ -61,7 +62,7 @@ export function usePhotoboxWorkflow() {
 
       return {
         bookingId,
-        booking: bookingResult.booking,
+        booking: bookingResult.booking || bookingResult.data,
         printOptions,
         frames,
         filters,
@@ -90,7 +91,7 @@ export function usePhotoboxWorkflow() {
     try {
       console.log("⚡ Creating walk-in booking...");
       const result = await bookingAPI.createWalkinBooking();
-      const bookingCode = result.booking?.booking_code;
+      const bookingCode = result.booking?.booking_code || result.data?.booking_code;
 
       if (!bookingCode) {
         throw new Error("Gagal membuat walk-in booking.");
@@ -113,7 +114,7 @@ export function usePhotoboxWorkflow() {
     }
   };
 
-  // STEP 2 - GENERATE PAYMENT QR
+  // STEP 2 - GENERATE PAYMENT QR (BAYAR.GG)
   const generatePaymentQR = async (printOptionId) => {
     setState((prev) => ({
       ...prev,
@@ -123,23 +124,35 @@ export function usePhotoboxWorkflow() {
     }));
 
     try {
+      const activeBookingId = state.bookingId || state.booking?.id || state.booking?.booking_code;
       const result = await paymentAPI.generateQR({
-        booking_id: state.bookingId,
+        booking_id: activeBookingId,
         print_option_id: printOptionId,
       });
 
-      const paymentId = result.payment?.id || result.payment_id;
+      const payment = result.payment || result.data?.payment || null;
+      const paymentId = payment?.id || result.payment_id || result.data?.payment_id || result.id;
+      const qrUrl = result.qr_url || result.qr_code || result.data?.qr_url || result.data?.qr_code || "";
+      const qrString = result.qr_string || result.data?.qr_string || "";
+      const qrCode = qrUrl || qrString;
 
       setState((prev) => ({
         ...prev,
         paymentId,
+        payment,
         loading: false,
       }));
 
       return {
         paymentId,
-        payment: result.payment,
-        midtrans: result.midtrans,
+        payment,
+        qr_url: qrUrl,
+        qr_code: qrCode,
+        qr_string: qrString,
+        invoice_id: result.invoice_id || result.data?.invoice_id,
+        payment_page: result.payment_page || result.data?.payment_page,
+        message: result.message,
+        ...result,
       };
     } catch (error) {
       setState((prev) => ({
@@ -153,14 +166,25 @@ export function usePhotoboxWorkflow() {
     }
   };
 
-  // STEP 3 - CHECK PAYMENT STATUS
+  // STEP 3 - CHECK PAYMENT STATUS (BAYAR.GG)
   const checkPaymentStatus = async (paymentId) => {
     try {
       const result = await paymentAPI.getPaymentStatus(paymentId);
+      const payment = result.payment || result.data?.payment || null;
+      const status = payment?.status || result.status || "pending";
+      const nextStep = result.next_step || result.data?.next_step || "choose_frame";
 
-      return result.payment?.status || "pending";
+      return {
+        status,
+        isPaid: status === "paid" || status === "settlement",
+        payment,
+        nextStep,
+        raw: result,
+        toString: () => status,
+        valueOf: () => status,
+      };
     } catch (error) {
-      console.error(error);
+      // Re-throw so callers can decide whether to handle or catch silently
       throw error;
     }
   };
@@ -194,7 +218,7 @@ export function usePhotoboxWorkflow() {
         filter_id: filterId,
       });
 
-      const sessionId = result.session?.id;
+      const sessionId = result.session?.id || result.data?.session_id;
 
       if (!sessionId) {
         throw new Error("Session gagal dibuat");
@@ -208,7 +232,7 @@ export function usePhotoboxWorkflow() {
 
       return {
         sessionId,
-        session: result.session,
+        session: result.session || result.data,
       };
     } catch (error) {
       setState((prev) => ({
@@ -263,11 +287,6 @@ export function usePhotoboxWorkflow() {
 
       throw error;
     }
-    console.log("WORKFLOW");
-
-    console.log(finalImage);
-
-    console.log(capturedPhotos);
   };
 
   // STEP 6 - SAVE EMAIL
@@ -332,6 +351,7 @@ export function usePhotoboxWorkflow() {
       bookingId: null,
       booking: null,
       paymentId: null,
+      payment: null,
       sessionId: null,
       printOptions: [],
       frames: [],

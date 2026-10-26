@@ -1,6 +1,14 @@
 // Configuration
+let rawApiUrl = (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) || "/api";
+if (rawApiUrl.endsWith("/")) {
+  rawApiUrl = rawApiUrl.slice(0, -1);
+}
+if (rawApiUrl.startsWith("http") && !rawApiUrl.includes("/api")) {
+  rawApiUrl = `${rawApiUrl}/api`;
+}
+
 export const CONFIG = {
-  API_URL: import.meta.env.VITE_API_URL || "/api",
+  API_URL: rawApiUrl,
   TIMEOUT: 30000,
 };
 
@@ -11,7 +19,7 @@ export const ENDPOINTS = {
   PRINT_OPTIONS: "/customer/print-options",
   FRAMES: "/customer/frames",
 
-  // Payment
+  // Payment (Bayar.gg)
   PAYMENT_QR: "/payment/qr",
   PAYMENT_STATUS: "/payment/{paymentId}/status",
   PAYMENT_CALLBACK: "/payment/midtrans/callback",
